@@ -1,0 +1,9 @@
+target/
+uploads/
+node_modules/
+dist/
+.git/
+.idea/
+.vscode/
+*.iml
+.DS_Store

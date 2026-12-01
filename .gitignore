@@ -1,0 +1,17 @@
+# Backend (Maven)
+backend/target/
+backend/uploads/
+
+# Frontend (Vite / Node)
+frontend/node_modules/
+frontend/dist/
+
+# Env files
+.env
+*.env
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
