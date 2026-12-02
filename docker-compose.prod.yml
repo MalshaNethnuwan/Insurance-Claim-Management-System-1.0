@@ -1,0 +1,50 @@
+# Production compose file used on the Azure VM.
+# Images come from Docker Hub (built and pushed by Jenkins) instead of "build:".
+# DOCKERHUB_USER and TAG are passed in by Ansible.
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: insurance-db
+    restart: always
+    environment:
+      POSTGRES_DB: insurance_claim_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    # No "ports:" here - the database is only reachable inside the Docker network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d insurance_claim_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    image: ${DOCKERHUB_USER}/insurance-backend:${TAG}
+    container_name: insurance-backend
+    restart: always
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/insurance_claim_db
+      DB_USERNAME: postgres
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      JWT_SECRET: ${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+      UPLOAD_DIR: /app/uploads/documents
+    volumes:
+      - uploads:/app/uploads
+    # No public port - Nginx in the frontend container proxies /api/ to backend:8080
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    image: ${DOCKERHUB_USER}/insurance-frontend:${TAG}
+    container_name: insurance-frontend
+    restart: always
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+
+volumes:
+  db_data:
+  uploads:

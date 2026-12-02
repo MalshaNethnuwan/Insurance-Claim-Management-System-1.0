@@ -1,0 +1,53 @@
+- hosts: all
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Wait for VM to be reachable over SSH
+      wait_for_connection:
+        timeout: 300
+        delay: 10
+
+    - name: Gather facts
+      setup:
+
+    - name: Install Docker and Docker Compose v2
+      apt:
+        name:
+          - docker.io
+          - docker-compose-v2
+        update_cache: true
+        state: present
+
+    - name: Start and enable Docker
+      service:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Copy production compose file
+      copy:
+        src: "{{ playbook_dir }}/../../docker-compose.prod.yml"
+        dest: /home/azureuser/docker-compose.yml
+        owner: azureuser
+        mode: "0644"
+
+    - name: Pull new images and (re)start containers
+      shell: docker compose pull && docker compose up -d --remove-orphans
+      args:
+        chdir: /home/azureuser
+      environment:
+        DOCKERHUB_USER: "{{ dockerhub_user }}"
+        TAG: "{{ tag }}"
+
+    - name: Wait until the app answers on port 80
+      uri:
+        url: http://localhost/
+        status_code: 200
+      register: web
+      retries: 30
+      delay: 5
+      until: web.status == 200
+
+    - name: Remove old unused images (saves disk space)
+      shell: docker image prune -af
