@@ -12,5 +12,5 @@ variable "location" {
 variable "vm_size" {
   description = "VM size. Standard_B2s = 2 vCPU, 4 GB RAM (enough for Postgres + Spring Boot + Nginx)."
   type        = string
-  default     = "Standard_B2s"
+  default     = "Standard_B2ls_v2"
 }
