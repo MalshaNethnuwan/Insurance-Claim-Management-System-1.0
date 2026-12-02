@@ -1,5 +1,5 @@
 # ---------- Stage 1: Build the JAR ----------
-FROM maven:3.9-eclipse-temurin-21 AS build
+FROM --platform=$BUILDPLATFORM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /app
 
 # Download dependencies first (cached unless pom.xml changes)
