@@ -6,7 +6,7 @@ variable "ssh_public_key" {
 variable "location" {
   description = "Azure region. Change this if your subscription does not allow the region."
   type        = string
-  default     = "southeastasia"
+  default     = "koreacentral"
 }
 
 variable "vm_size" {
