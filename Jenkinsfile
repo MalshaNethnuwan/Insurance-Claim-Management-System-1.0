@@ -2,12 +2,10 @@ pipeline {
     agent any
 
     environment {
-        // TODO: change to your Docker Hub username
+        // Docker Hub username
         DH_USER       = "malshanethnuwan"
         // State file lives in Jenkins home -> works on both Mac and the Ubuntu PC without edits
         TFSTATE       = "${env.JENKINS_HOME}/tfstate/terraform.tfstate"
-        // Homebrew paths for Mac Jenkins (harmless on Ubuntu)
-        PATH          = "/opt/homebrew/bin:/usr/local/bin:${env.PATH}"
         // Avoid the Mac Docker Desktop credential helper inside Jenkins
         DOCKER_CONFIG = "${WORKSPACE}/.docker"
     }
@@ -24,6 +22,7 @@ pipeline {
             steps {
                 // linux/amd64 so the images run on the Azure VM even when built on an Apple Silicon Mac
                 sh '''
+                    . ./scripts/docker-env.sh
                     docker build --platform linux/amd64 \
                         -t $DH_USER/insurance-backend:$BUILD_NUMBER ./backend
                     docker build --platform linux/amd64 \
@@ -37,7 +36,7 @@ pipeline {
                 withCredentials([usernamePassword(credentialsId: 'dockerhub-creds',
                                                   usernameVariable: 'U', passwordVariable: 'P')]) {
                     sh '''
-                        mkdir -p "$DOCKER_CONFIG"
+                        . ./scripts/docker-env.sh
                         echo "$P" | docker login -u "$U" --password-stdin
                         docker push $DH_USER/insurance-backend:$BUILD_NUMBER
                         docker push $DH_USER/insurance-frontend:$BUILD_NUMBER
@@ -56,6 +55,7 @@ pipeline {
                     file(credentialsId: 'vm-ssh-pub',              variable: 'PUBKEY_FILE')
                 ]) {
                     sh '''
+                        . ./scripts/docker-env.sh
                         mkdir -p "$(dirname "$TFSTATE")"
                         cd infra/terraform
                         terraform init -input=false
@@ -71,6 +71,7 @@ pipeline {
                 withCredentials([sshUserPrivateKey(credentialsId: 'vm-ssh-key',
                                                    keyFileVariable: 'KEY')]) {
                     sh '''
+                        . ./scripts/docker-env.sh
                         IP=$(cd infra/terraform && terraform output -state="$TFSTATE" -raw public_ip)
                         ANSIBLE_HOST_KEY_CHECKING=False ansible-playbook \
                             -i "$IP," -u azureuser --private-key "$KEY" \
@@ -86,6 +87,6 @@ pipeline {
     }
 
     post {
-        always { sh 'docker logout || true' }
+        always { sh '. ./scripts/docker-env.sh 2>/dev/null; docker logout || true' }
     }
 }
