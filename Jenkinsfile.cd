@@ -1,7 +1,9 @@
 // CD pipeline: create/update the Azure VM with Terraform and deploy one image tag with Ansible.
 // Started by insurance-ci, or by hand with "Build with Parameters" (e.g. to roll back to an older tag).
 pipeline {
-    agent any
+    agent {
+        label 'rootless-user-agent'
+    }
 
     parameters {
         string(name: 'IMAGE_TAG', defaultValue: '', description: 'Docker image tag to deploy (CI build number)')

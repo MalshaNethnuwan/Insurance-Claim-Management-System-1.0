@@ -1,7 +1,9 @@
 // CI pipeline: build the images and push them to Docker Hub.
 // On success it triggers the CD job (insurance-cd) with the new image tag.
 pipeline {
-    agent any
+    agent {
+            label 'rootless-user-agent'
+        }
 
     environment {
         DH_USER       = "malshanethnuwan"
