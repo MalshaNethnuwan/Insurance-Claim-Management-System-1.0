@@ -1,0 +1,59 @@
+// CI pipeline: build the images and push them to Docker Hub.
+// On success it triggers the CD job (insurance-cd) with the new image tag.
+pipeline {
+    agent any
+
+    environment {
+        DH_USER       = "malshanethnuwan"
+        DOCKER_CONFIG = "${WORKSPACE}/.docker"
+    }
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+    }
+
+    triggers { pollSCM('H/5 * * * *') }
+
+    stages {
+        stage('Build Images') {
+            steps {
+                sh '''
+                    . ./scripts/docker-env.sh
+                    docker build --platform linux/amd64 \
+                        -t $DH_USER/insurance-backend:$BUILD_NUMBER ./backend
+                    docker build --platform linux/amd64 \
+                        -t $DH_USER/insurance-frontend:$BUILD_NUMBER ./frontend
+                '''
+            }
+        }
+
+        stage('Push to Docker Hub') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-creds',
+                                                  usernameVariable: 'U', passwordVariable: 'P')]) {
+                    retry(3) {
+                        sh '''
+                            . ./scripts/docker-env.sh
+                            echo "$P" | docker login -u "$U" --password-stdin
+                            docker push $DH_USER/insurance-backend:$BUILD_NUMBER
+                            docker push $DH_USER/insurance-frontend:$BUILD_NUMBER
+                        '''
+                    }
+                }
+            }
+        }
+
+        stage('Trigger CD') {
+            steps {
+                echo "CI done. Starting insurance-cd with IMAGE_TAG=${env.BUILD_NUMBER}"
+                build job: 'insurance-cd', wait: false,
+                      parameters: [string(name: 'IMAGE_TAG', value: "${env.BUILD_NUMBER}")]
+            }
+        }
+    }
+
+    post {
+        always { sh '. ./scripts/docker-env.sh 2>/dev/null; docker logout || true' }
+    }
+}
