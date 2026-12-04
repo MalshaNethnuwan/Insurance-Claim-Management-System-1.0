@@ -1,4 +1,4 @@
-
+```groovy
 pipeline {
     agent {
         label 'rootless-user-agent'
@@ -41,6 +41,7 @@ pipeline {
         stage('Build Deployment Tools Image') {
             steps {
                 sh '''
+                    set -e
                     . ./scripts/docker-env.sh
 
                     docker build \
@@ -60,12 +61,12 @@ pipeline {
                     file(credentialsId: 'vm-ssh-pub', variable: 'PUBKEY_FILE')
                 ]) {
                     sh '''
+                        set -e
                         . ./scripts/docker-env.sh
 
                         mkdir -p "$WORKSPACE/.terraform-state"
 
                         docker run --rm \
-
                             -e HOME=/tmp \
                             -e TFSTATE="$TFSTATE" \
                             -e ARM_CLIENT_ID \
@@ -77,10 +78,11 @@ pipeline {
                             -w /workspace \
                             "$TOOLS_IMAGE" \
                             sh -c '
-                                cd infra/terraform
+                                set -e
 
+                                cd /workspace/infra/terraform
 
-                                terraform init -input=false -backend-config="..."
+                                terraform init -input=false
 
                                 terraform apply \
                                     -auto-approve \
@@ -106,10 +108,12 @@ pipeline {
                     )
                 ]) {
                     sh '''
+                        set -e
                         . ./scripts/docker-env.sh
 
-                        docker run --rm \
+                        test -f "$WORKSPACE/vm-ip.txt"
 
+                        docker run --rm \
                             -e HOME=/tmp \
                             -e DH_USER \
                             -e IMAGE_TAG \
@@ -118,6 +122,8 @@ pipeline {
                             -w /workspace \
                             "$TOOLS_IMAGE" \
                             sh -c '
+                                set -e
+
                                 IP=$(cat /workspace/vm-ip.txt)
 
                                 ANSIBLE_HOST_KEY_CHECKING=False \
@@ -145,3 +151,4 @@ pipeline {
         }
     }
 }
+```
