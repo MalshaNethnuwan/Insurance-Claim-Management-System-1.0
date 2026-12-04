@@ -65,7 +65,7 @@ pipeline {
                         mkdir -p "$WORKSPACE/.terraform-state"
 
                         docker run --rm \
-                            --user "$(id -u):$(id -g)" \
+
                             -e HOME=/tmp \
                             -e TFSTATE="$TFSTATE" \
                             -e ARM_CLIENT_ID \
@@ -109,7 +109,7 @@ pipeline {
                         . ./scripts/docker-env.sh
 
                         docker run --rm \
-                            --user "$(id -u):$(id -g)" \
+
                             -e HOME=/tmp \
                             -e DH_USER \
                             -e IMAGE_TAG \
