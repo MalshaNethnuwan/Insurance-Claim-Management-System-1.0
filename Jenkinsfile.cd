@@ -79,7 +79,8 @@ pipeline {
                             sh -c '
                                 cd infra/terraform
 
-                                terraform init -input=false
+
+                                terraform init -input=false -backend-config="..."
 
                                 terraform apply \
                                     -auto-approve \
