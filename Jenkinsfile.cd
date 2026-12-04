@@ -11,7 +11,7 @@ pipeline {
 
     environment {
         DH_USER = "malshanethnuwan"
-        TFSTATE = "${env.JENKINS_HOME}/tfstate/terraform.tfstate"
+        TFSTATE = "${env.WORKSPACE}/.terraform-state/terraform.tfstate"
     }
 
     options {
