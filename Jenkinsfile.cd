@@ -1,17 +1,21 @@
-// CD pipeline: create/update the Azure VM with Terraform and deploy one image tag with Ansible.
-// Started by insurance-ci, or by hand with "Build with Parameters" (e.g. to roll back to an older tag).
+
 pipeline {
     agent {
         label 'rootless-user-agent'
     }
 
     parameters {
-        string(name: 'IMAGE_TAG', defaultValue: '', description: 'Docker image tag to deploy (CI build number)')
+        string(
+            name: 'IMAGE_TAG',
+            defaultValue: '',
+            description: 'Docker image tag to deploy (CI build number)'
+        )
     }
 
     environment {
         DH_USER = "malshanethnuwan"
-        TFSTATE = "${env.WORKSPACE}/.terraform-state/terraform.tfstate"
+        TFSTATE = "/workspace/.terraform-state/terraform.tfstate"
+        TOOLS_IMAGE = "insurance-deploy-tools:latest"
     }
 
     options {
@@ -20,33 +24,77 @@ pipeline {
     }
 
     stages {
+
         stage('Check tag') {
             steps {
                 script {
                     if (!params.IMAGE_TAG?.trim()) {
-                        error('IMAGE_TAG is empty. Run insurance-ci first, or use "Build with Parameters".')
+                        error('IMAGE_TAG is empty. Run insurance-ci first.')
                     }
                 }
+
                 echo "Deploying image tag: ${params.IMAGE_TAG}"
+            }
+        }
+
+        stage('Build Deployment Tools Image') {
+            steps {
+                sh '''
+                    . ./scripts/docker-env.sh
+
+                    docker build \
+                        -t "$TOOLS_IMAGE" \
+                        -f Dockerfile.deploy-tools .
+                '''
             }
         }
 
         stage('Provision Azure (Terraform)') {
             steps {
                 withCredentials([
-                    string(credentialsId: 'azure-client-id',       variable: 'ARM_CLIENT_ID'),
-                    string(credentialsId: 'azure-client-secret',   variable: 'ARM_CLIENT_SECRET'),
-                    string(credentialsId: 'azure-tenant-id',       variable: 'ARM_TENANT_ID'),
-                    string(credentialsId: 'azure-subscription-id', variable: 'ARM_SUBSCRIPTION_ID'),
-                    file(credentialsId: 'vm-ssh-pub',              variable: 'PUBKEY_FILE')
+                    string(credentialsId: 'azure-client-id',
+                           variable: 'ARM_CLIENT_ID'),
+
+                    string(credentialsId: 'azure-client-secret',
+                           variable: 'ARM_CLIENT_SECRET'),
+
+                    string(credentialsId: 'azure-tenant-id',
+                           variable: 'ARM_TENANT_ID'),
+
+                    string(credentialsId: 'azure-subscription-id',
+                           variable: 'ARM_SUBSCRIPTION_ID'),
+
+                    file(credentialsId: 'vm-ssh-pub',
+                         variable: 'PUBKEY_FILE')
                 ]) {
                     sh '''
                         . ./scripts/docker-env.sh
-                        mkdir -p "$(dirname "$TFSTATE")"
-                        cd infra/terraform
-                        terraform init -input=false
-                        terraform apply -auto-approve -input=false -state="$TFSTATE" \
-                            -var="ssh_public_key=$(cat "$PUBKEY_FILE")"
+
+                        mkdir -p "$WORKSPACE/.terraform-state"
+
+                        docker run --rm \
+                            --user "$(id -u):$(id -g)" \
+                            -e HOME=/tmp \
+                            -e TFSTATE="$TFSTATE" \
+                            -e ARM_CLIENT_ID \
+                            -e ARM_CLIENT_SECRET \
+                            -e ARM_TENANT_ID \
+                            -e ARM_SUBSCRIPTION_ID \
+                            -v "$WORKSPACE:/workspace" \
+                            -v "$PUBKEY_FILE:/tmp/ssh.pub:ro" \
+                            -w /workspace \
+                            "$TOOLS_IMAGE" \
+                            sh -c '
+                                cd infra/terraform
+
+                                terraform init -input=false
+
+                                terraform apply \
+                                    -auto-approve \
+                                    -input=false \
+                                    -state="$TFSTATE" \
+                                    -var="ssh_public_key=$(cat /tmp/ssh.pub)"
+                            '
                     '''
                 }
             }
@@ -54,18 +102,44 @@ pipeline {
 
         stage('Deploy (Ansible)') {
             steps {
-                withCredentials([sshUserPrivateKey(credentialsId: 'vm-ssh-key',
-                                                   keyFileVariable: 'KEY')]) {
+                withCredentials([
+                    sshUserPrivateKey(
+                        credentialsId: 'vm-ssh-key',
+                        keyFileVariable: 'KEY'
+                    )
+                ]) {
                     sh '''
                         . ./scripts/docker-env.sh
-                        IP=$(cd infra/terraform && terraform output -state="$TFSTATE" -raw public_ip)
-                        ANSIBLE_HOST_KEY_CHECKING=False ansible-playbook \
-                            -i "$IP," -u azureuser --private-key "$KEY" \
-                            -e dockerhub_user=$DH_USER -e tag=$IMAGE_TAG \
-                            infra/ansible/deploy.yml
-                        echo "=============================================="
-                        echo "APP URL: http://$IP   (image tag $IMAGE_TAG)"
-                        echo "=============================================="
+
+                        docker run --rm \
+                            --user "$(id -u):$(id -g)" \
+                            -e HOME=/tmp \
+                            -e TFSTATE="$TFSTATE" \
+                            -e DH_USER \
+                            -e IMAGE_TAG \
+                            -v "$WORKSPACE:/workspace" \
+                            -v "$KEY:/tmp/deploy_key:ro" \
+                            -w /workspace \
+                            "$TOOLS_IMAGE" \
+                            sh -c '
+                                IP=$(cd infra/terraform && \
+                                    terraform output \
+                                    -state="$TFSTATE" \
+                                    -raw public_ip)
+
+                                ANSIBLE_HOST_KEY_CHECKING=False \
+                                ansible-playbook \
+                                    -i "$IP," \
+                                    -u azureuser \
+                                    --private-key /tmp/deploy_key \
+                                    -e dockerhub_user="$DH_USER" \
+                                    -e tag="$IMAGE_TAG" \
+                                    infra/ansible/deploy.yml
+
+                                echo "=============================================="
+                                echo "APP URL: http://$IP (image tag $IMAGE_TAG)"
+                                echo "=============================================="
+                            '
                     '''
                 }
             }
