@@ -30,7 +30,7 @@ export default function CustomerPolicies() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl sm:text-2xl font-black text-navy-950">{t('nav.myPolicies')}</h2>
-          <p className="text-xs text-slate-500 mt-1">Review your active insurance covers and policy benefits</p>
+          <p className="text-xs text-slate-500 mt-1">Review your active insurance covers and policy </p>
         </div>
         <Link
           to="/customer/submit-claim"
